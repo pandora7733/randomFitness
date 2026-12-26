@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -44,16 +45,28 @@ fun WorkoutScreen(
     config: WorkoutConfig,
     nextAlarm: Instant?,
     canNotify: Boolean,
+    themeMode: ThemeMode,
+    background: ImageBitmap?,
     onChange: (WorkoutConfig) -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onPickBackground: () -> Unit,
+    onResetBackground: () -> Unit,
     onDrawNow: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
 ) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = editing) { editing = false }
-    GlassScene(Modifier.fillMaxSize()) {
-        Crossfade(editing, label = "screen") { showSettings ->
+    var inSettings by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = inSettings) { inSettings = false }
+    GlassScene(Modifier.fillMaxSize(), background) {
+        Crossfade(inSettings, label = "screen") { showSettings ->
             if (showSettings) {
-                SettingsScreen(config, onChange, onBack = { editing = false })
+                SettingsScreen(
+                    themeMode = themeMode,
+                    hasCustomBackground = background != null,
+                    onThemeModeChange = onThemeModeChange,
+                    onPickBackground = onPickBackground,
+                    onResetBackground = onResetBackground,
+                    onBack = { inSettings = false },
+                )
             } else {
                 HomeScreen(
                     config = config,
@@ -61,7 +74,7 @@ fun WorkoutScreen(
                     canNotify = canNotify,
                     onChange = onChange,
                     onDrawNow = onDrawNow,
-                    onOpenSettings = { editing = true },
+                    onOpenSettings = { inSettings = true },
                     onOpenNotificationSettings = onOpenNotificationSettings,
                 )
             }
@@ -131,14 +144,6 @@ internal fun CardPair(
     }
 }
 
-internal val ConfigProblem.message
-    get() = when (this) {
-        ConfigProblem.NO_EXERCISES -> "운동을 하나 이상 추가해 주세요"
-        ConfigProblem.NO_DAYS -> "요일을 하나 이상 골라 주세요"
-        ConfigProblem.INVALID_INTERVAL -> "알림 간격을 입력해 주세요"
-        ConfigProblem.END_BEFORE_START -> "종료 시간을 시작 시간보다 늦게 설정해 주세요"
-    }
-
 @Preview(widthDp = 866, heightDp = 700)
 @Composable
 private fun WorkoutScreenPreview() {
@@ -147,7 +152,12 @@ private fun WorkoutScreenPreview() {
             config = WorkoutConfig(exercises = listOf("푸시업 50개", "스쿼트 100개", "크런치 30개")),
             nextAlarm = null,
             canNotify = true,
+            themeMode = ThemeMode.SYSTEM,
+            background = null,
             onChange = {},
+            onThemeModeChange = {},
+            onPickBackground = {},
+            onResetBackground = {},
             onDrawNow = {},
             onOpenNotificationSettings = {},
         )

@@ -27,6 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -40,18 +42,33 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toIntSize
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 private val LocalBackdrop = staticCompositionLocalOf<GraphicsLayer> { error("GlassScene 안에서만 쓸 수 있다") }
 
-/** 유리 뒤로 비칠 배경을 그린다. 유리가 위치를 맞출 수 있도록 창의 (0, 0)에서 시작해야 한다. */
+/**
+ * 유리 뒤로 비칠 배경을 그린다. [image]가 없으면 기본 배경을 쓴다.
+ * 유리가 위치를 맞출 수 있도록 창의 (0, 0)에서 시작해야 한다.
+ */
 @Composable
-fun GlassScene(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun GlassScene(
+    modifier: Modifier = Modifier,
+    image: ImageBitmap? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val backdrop = rememberGraphicsLayer()
-    val palette = if (isSystemInDarkTheme()) DarkScene else LightScene
+    val dark = isSystemInDarkTheme()
+    val palette = if (dark) DarkScene else LightScene
     Box(modifier) {
         Canvas(Modifier.matchParentSize()) {
-            backdrop.record { drawScene(palette) }
+            // record 안에서 dp를 px로 바꾸면 Compose가 density를 무한히 되물어 앱이 죽으므로 미리 계산한다.
+            val veilFade = 200.dp.toPx()
+            backdrop.record { if (image != null) drawImageScene(image, dark, veilFade) else drawScene(palette) }
             drawLayer(backdrop)
         }
         CompositionLocalProvider(LocalBackdrop provides backdrop) { content() }
@@ -148,6 +165,33 @@ private val LightScene = ScenePalette(
     teal = Color(0xFF7ADBD0),
     blue = Color(0xFF8FB6FF),
 )
+
+/**
+ * 이미지를 화면에 꽉 차게 잘라 그리고, 어떤 사진이어도 글자가 읽히도록 화면 모드에 맞는 막을 덮는다.
+ * 제목과 상태 표시줄은 유리 없이 배경 위에 바로 놓이므로 위쪽을 더 진하게 한다.
+ */
+private fun DrawScope.drawImageScene(image: ImageBitmap, dark: Boolean, veilFade: Float) {
+    val scale = max(size.width / image.width, size.height / image.height)
+    val visible = IntSize(
+        (size.width / scale).roundToInt().coerceIn(1, image.width),
+        (size.height / scale).roundToInt().coerceIn(1, image.height),
+    )
+    drawImage(
+        image = image,
+        srcOffset = IntOffset((image.width - visible.width) / 2, (image.height - visible.height) / 2),
+        srcSize = visible,
+        dstSize = size.toIntSize(),
+        filterQuality = FilterQuality.Medium,
+    )
+    val veil = if (dark) Color.Black else Color.White
+    drawRect(
+        Brush.verticalGradient(
+            0f to veil.copy(alpha = 0.55f),
+            1f to veil.copy(alpha = 0.40f),
+            endY = veilFade,
+        ),
+    )
+}
 
 /** 유리 가장자리에서 휘어지는 것이 보이도록, 윤곽이 뚜렷한 구를 카드 경계에 걸치게 놓는다. */
 private fun DrawScope.drawScene(palette: ScenePalette) {

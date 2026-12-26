@@ -21,17 +21,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.kraftonjunlge5zz.randomfitness.ui.glass.GlassButton
 import com.kraftonjunlge5zz.randomfitness.ui.glass.GlassPanel
-import com.kraftonjunlge5zz.randomfitness.ui.glass.SectionCard
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
 
 private val dateTimeFormat = DateTimeFormatter.ofPattern("M월 d일 (E) a h:mm", Locale.KOREAN)
 
-/** 알림을 켜고 끄고, 지금 설정을 한눈에 보는 화면. */
+/** 알림을 켜고 끄고, 언제 무슨 운동을 할지 정하는 화면. 바꾸는 즉시 저장되고 다시 예약된다. */
 @Composable
 internal fun HomeScreen(
     config: WorkoutConfig,
@@ -45,16 +42,15 @@ internal fun HomeScreen(
     ScreenFrame(
         header = {
             ScreenTitle("랜덤 운동", Modifier.weight(1f))
-            // 설정을 마쳐야 알림이 울리므로, 빠진 것이 있으면 버튼을 강조한다.
-            GlassButton("설정", onOpenSettings, icon = R.drawable.ic_settings, prominent = config.problem != null)
+            GlassButton("설정", onOpenSettings, icon = R.drawable.ic_settings)
         },
     ) { twoColumns ->
         StatusCard(config, nextAlarm, onChange)
         if (config.enabled && !canNotify) PermissionCard(onOpenNotificationSettings)
         CardPair(
             twoColumns,
-            first = { ScheduleSummary(config, it) },
-            second = { ExerciseSummary(config.exercises, it) },
+            first = { ScheduleCard(config, onChange, it) },
+            second = { ExerciseCard(config, onChange, it) },
         )
         DrawNowButton(enabled = config.exercises.isNotEmpty(), onDrawNow)
     }
@@ -128,6 +124,14 @@ private fun StatusCard(
     }
 }
 
+private val ConfigProblem.message
+    get() = when (this) {
+        ConfigProblem.NO_EXERCISES -> "운동을 하나 이상 추가해 주세요"
+        ConfigProblem.NO_DAYS -> "요일을 하나 이상 골라 주세요"
+        ConfigProblem.INVALID_INTERVAL -> "알림 간격을 입력해 주세요"
+        ConfigProblem.END_BEFORE_START -> "종료 시간을 시작 시간보다 늦게 설정해 주세요"
+    }
+
 @Composable
 private fun PermissionCard(onOpenNotificationSettings: () -> Unit) {
     GlassPanel(tint = MaterialTheme.colorScheme.error.copy(alpha = 0.25f)) {
@@ -137,47 +141,6 @@ private fun PermissionCard(onOpenNotificationSettings: () -> Unit) {
         ) {
             Text("알림 권한이 꺼져 있어서 운동을 알려드릴 수 없어요.", Modifier.weight(1f))
             GlassButton("설정 열기", onOpenNotificationSettings)
-        }
-    }
-}
-
-@Composable
-private fun ScheduleSummary(config: WorkoutConfig, modifier: Modifier) {
-    SectionCard("알림 시간", modifier) {
-        Text(
-            DayOfWeek.entries.filter { it in config.days }
-                .joinToString(" · ") { it.getDisplayName(TextStyle.SHORT, Locale.KOREAN) }
-                .ifEmpty { "요일 없음" },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            "${timeFormat.format(config.start)} ~ ${timeFormat.format(config.end)}",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        val count = config.slots().size
-        if (count > 0) {
-            Text(
-                "${config.intervalMinutes}분마다, 하루 ${count}번",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExerciseSummary(exercises: List<String>, modifier: Modifier) {
-    SectionCard("운동 목록", modifier) {
-        if (exercises.isEmpty()) {
-            Text(
-                "아직 없어요. 설정에서 운동을 추가해 주세요.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                exercises.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
-            }
         }
     }
 }
