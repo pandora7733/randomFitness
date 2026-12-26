@@ -3,6 +3,7 @@ package com.kraftonjunlge5zz.randomfitness
 import android.Manifest
 import android.app.NotificationManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -54,15 +55,28 @@ class WorkoutFlowTest {
         rule.activityRule.scenario.recreate()
     }
 
+    private fun openSettings() = rule.onNodeWithText("설정").performClick()
+
+    private fun assertOnHome() = rule.onNodeWithText("랜덤 운동").assertIsDisplayed()
+
+    private fun assertOnSettings() = rule.onNodeWithContentDescription("뒤로").assertIsDisplayed()
+
     @Test
     fun enteringTheExampleSchedulesItAndDrawsOneOfTheExercises() {
         val exercises = listOf("푸시업 50개", "스쿼트 100개", "크런치 30개")
 
         rule.onNodeWithText("운동을 하나 이상 추가해 주세요").assertIsDisplayed()
+        rule.onNodeWithText("지금 하나 뽑아서 알림 받기").assertIsNotEnabled()
+
+        openSettings()
         rule.onNodeWithText("운동과 횟수").performTextInput("푸시업 50개, 스쿼트 100개, 크런치 30개")
         rule.onNodeWithText("추가").performClick()
         exercises.forEach { rule.onNodeWithText(it).assertExists() }
         rule.onNodeWithText("하루 15번: 오전 10:00, 오전 10:50 … 오후 9:40").assertExists()
+
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        exercises.forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithText("50분마다, 하루 15번").assertExists()
 
         rule.onNodeWithText("운동 알림").performClick()
         rule.onNodeWithText("다음 알림", substring = true).assertExists()
@@ -75,22 +89,46 @@ class WorkoutFlowTest {
     }
 
     @Test
-    fun scheduleAndExerciseCardsEndAtTheSameHeight() {
-        fun assertSameBottom() {
-            val schedule = rule.onNodeWithTag("언제").getUnclippedBoundsInRoot()
-            val exercise = rule.onNodeWithTag("무슨 운동").getUnclippedBoundsInRoot()
-            assumeTrue("한 줄 배치에서는 비교할 필요가 없다", schedule.top == exercise.top)
-            assertEquals(schedule.bottom, exercise.bottom)
+    fun settingsOpensAndEveryWayBackReturnsHome() {
+        assertOnHome()
+        openSettings()
+        assertOnSettings()
+
+        rule.activityRule.scenario.recreate() // 화면을 돌려도 설정 화면에 머문다
+        assertOnSettings()
+
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        assertOnHome()
+
+        openSettings()
+        assertOnSettings() // 화면이 뜬 다음에 눌러야 뒤로 가기가 설정 화면에 전달된다
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        assertOnHome()
+    }
+
+    @Test
+    fun sideBySideCardsEndAtTheSameHeight() {
+        fun assertSameBottom(left: String, right: String) {
+            val leftBounds = rule.onNodeWithTag(left).getUnclippedBoundsInRoot()
+            val rightBounds = rule.onNodeWithTag(right).getUnclippedBoundsInRoot()
+            assumeTrue("한 줄 배치에서는 비교할 필요가 없다", leftBounds.top == rightBounds.top)
+            assertEquals(leftBounds.bottom, rightBounds.bottom)
         }
-        assertSameBottom() // 운동이 없어 왼쪽이 더 길 때
+        // 운동이 없어 왼쪽이 더 길 때
+        assertSameBottom("알림 시간", "운동 목록")
+        openSettings()
+        assertSameBottom("언제", "무슨 운동")
+        // 운동이 많아 오른쪽이 더 길 때
         rule.onNodeWithText("운동과 횟수").performTextInput("a,b,c,d,e,f,g,h")
         rule.onNodeWithText("추가").performClick()
-        rule.waitForIdle()
-        assertSameBottom() // 운동이 많아 오른쪽이 더 길 때
+        assertSameBottom("언제", "무슨 운동")
+        rule.onNodeWithContentDescription("뒤로").performScrollTo().performClick()
+        assertSameBottom("알림 시간", "운동 목록")
     }
 
     @Test
     fun daysIntervalAndDeletionAreSaved() {
+        openSettings()
         rule.onNodeWithText("운동과 횟수").performTextInput("푸시업 50개, 플랭크 60초")
         rule.onNodeWithText("추가").performClick()
         rule.onNodeWithContentDescription("푸시업 50개 삭제").performScrollTo().performClick()
