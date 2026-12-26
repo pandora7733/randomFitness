@@ -1,57 +1,69 @@
 package com.kraftonjunlge5zz.randomfitness
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kraftonjunlge5zz.randomfitness.ui.glass.GlassScene
+import com.kraftonjunlge5zz.randomfitness.ui.glass.glassFill
+import com.kraftonjunlge5zz.randomfitness.ui.glass.glassInset
+import com.kraftonjunlge5zz.randomfitness.ui.glass.liquidGlass
 import com.kraftonjunlge5zz.randomfitness.ui.theme.RandomFitnessTheme
 import java.time.DayOfWeek
 import java.time.Instant
@@ -60,6 +72,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+
+private val PanelRadius = 32.dp
+private val InsetShape = RoundedCornerShape(20.dp)
 
 private val timeFormat = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
 private val dateTimeFormat = DateTimeFormatter.ofPattern("M월 d일 (E) a h:mm", Locale.KOREAN)
@@ -73,30 +88,39 @@ fun WorkoutScreen(
     onDrawNow: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
 ) {
-    Scaffold { innerPadding ->
+    GlassScene(Modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
                 .imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
             val twoColumns = maxWidth >= 800.dp
+            // 여백을 스크롤 안쪽에 두어 카드가 상태 표시줄 아래로 자연스럽게 지나가게 한다.
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
+                    .safeDrawingPadding()
                     .widthIn(max = if (twoColumns) 1100.dp else 600.dp)
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("랜덤 운동", style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    "랜덤 운동",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                )
                 StatusCard(config, nextAlarm, onChange)
                 if (config.enabled && !canNotify) PermissionCard(onOpenNotificationSettings)
                 if (twoColumns) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ScheduleCard(config, onChange, Modifier.weight(1f))
-                        ExerciseCard(config, onChange, onDrawNow, Modifier.weight(1f))
+                    // 두 카드 모두 더 긴 쪽의 높이에 맞춘다.
+                    Row(
+                        modifier = Modifier.height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        ScheduleCard(config, onChange, Modifier.weight(1f).fillMaxHeight())
+                        ExerciseCard(config, onChange, onDrawNow, Modifier.weight(1f).fillMaxHeight())
                     }
                 } else {
                     ScheduleCard(config, onChange)
@@ -113,14 +137,8 @@ private fun StatusCard(
     nextAlarm: Instant?,
     onChange: (WorkoutConfig) -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (nextAlarm != null) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            },
-        ),
+    GlassPanel(
+        tint = if (nextAlarm != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Unspecified,
     ) {
         Row(
             modifier = Modifier
@@ -145,7 +163,18 @@ private fun StatusCard(
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
-            Switch(checked = config.enabled, onCheckedChange = null)
+            Switch(
+                checked = config.enabled,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    checkedBorderColor = Color.White.copy(alpha = 0.5f),
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                    uncheckedBorderColor = Color.White.copy(alpha = 0.35f),
+                ),
+            )
         }
     }
 }
@@ -160,36 +189,80 @@ private val ConfigProblem.message
 
 @Composable
 private fun PermissionCard(onOpenNotificationSettings: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+    GlassPanel(tint = MaterialTheme.colorScheme.error.copy(alpha = 0.25f)) {
         Row(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("알림 권한이 꺼져 있어서 운동을 알려드릴 수 없어요.", Modifier.weight(1f))
-            TextButton(
-                onClick = onOpenNotificationSettings,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-            ) { Text("설정 열기") }
+            GlassButton("설정 열기", onOpenNotificationSettings)
         }
     }
 }
 
 @Composable
 private fun SectionCard(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(modifier) {
+    GlassPanel(modifier.testTag(title)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             content()
         }
     }
 }
+
+@Composable
+private fun GlassPanel(
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(modifier.liquidGlass(PanelRadius, tint).clip(RoundedCornerShape(PanelRadius))) { content() }
+    }
+}
+
+@Composable
+private fun GlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    prominent: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(CircleShape)
+            .glassInset(CircleShape, if (prominent) colors.primary.copy(alpha = 0.9f) else glassFill())
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (prominent) colors.onPrimary else colors.onSurface,
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}
+
+/** 라벨이 유리 칸 안에 들어가는 입력 칸의 색. 칸 자체는 glassInset이 그린다. */
+@Composable
+private fun glassFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    errorContainerColor = Color.Transparent,
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+    errorIndicatorColor = Color.Transparent,
+)
 
 @Composable
 private fun ScheduleCard(
@@ -218,7 +291,7 @@ private fun ScheduleCard(
         var intervalText by rememberSaveable {
             mutableStateOf(config.intervalMinutes.takeIf { it > 0 }?.toString().orEmpty())
         }
-        OutlinedTextField(
+        TextField(
             value = intervalText,
             onValueChange = { input ->
                 intervalText = input.filter { it in '0'..'9' }.take(3)
@@ -232,7 +305,10 @@ private fun ScheduleCard(
                 keyboardType = KeyboardType.Number,
                 imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            colors = glassFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassInset(InsetShape),
         )
         val slots = config.slots()
         if (slots.isNotEmpty()) {
@@ -256,18 +332,21 @@ private fun DayToggle(
     modifier: Modifier = Modifier,
 ) {
     val fullName = day.getDisplayName(TextStyle.FULL, Locale.KOREAN)
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = CircleShape,
+    val colors = MaterialTheme.colorScheme
+    Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(CircleShape)
+            .glassInset(CircleShape, if (selected) colors.primary.copy(alpha = 0.9f) else glassFill())
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = onToggle)
             .semantics { contentDescription = fullName },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(day.getDisplayName(TextStyle.SHORT, Locale.KOREAN), style = MaterialTheme.typography.titleMedium)
-        }
+        Text(
+            day.getDisplayName(TextStyle.SHORT, Locale.KOREAN),
+            color = if (selected) colors.onPrimary else colors.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 
@@ -280,16 +359,21 @@ private fun TimeField(
     modifier: Modifier = Modifier,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedCard(onClick = { open = true }, modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(timeFormat.format(time), style = MaterialTheme.typography.titleLarge)
-        }
+    Column(
+        modifier
+            .clip(InsetShape)
+            .glassInset(InsetShape)
+            .clickable(role = Role.Button) { open = true }
+            .padding(16.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(timeFormat.format(time), style = MaterialTheme.typography.titleLarge)
     }
     if (open) {
         val state = rememberTimePickerState(time.hour, time.minute, is24Hour = false)
         AlertDialog(
             onDismissRequest = { open = false },
+            shape = RoundedCornerShape(PanelRadius),
             title = { Text("$label 시간") },
             text = { TimePicker(state) },
             confirmButton = {
@@ -321,7 +405,7 @@ private fun ExerciseCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
+            TextField(
                 value = input,
                 onValueChange = { input = it },
                 label = { Text("운동과 횟수") },
@@ -329,9 +413,12 @@ private fun ExerciseCard(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.weight(1f),
+                colors = glassFieldColors(),
+                modifier = Modifier
+                    .weight(1f)
+                    .glassInset(InsetShape),
             )
-            Button(onClick = ::add, enabled = input.isNotBlank()) { Text("추가") }
+            GlassButton("추가", ::add, enabled = input.isNotBlank(), prominent = true)
         }
         if (config.exercises.isEmpty()) {
             Text(
@@ -342,7 +429,7 @@ private fun ExerciseCard(
         } else {
             Column {
                 config.exercises.forEachIndexed { index, exercise ->
-                    if (index > 0) HorizontalDivider()
+                    if (index > 0) HorizontalDivider(color = LocalContentColor.current.copy(alpha = 0.15f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(exercise, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         TextButton(
@@ -352,9 +439,9 @@ private fun ExerciseCard(
                     }
                 }
             }
-            OutlinedButton(onClick = onDrawNow, modifier = Modifier.fillMaxWidth()) {
-                Text("지금 하나 뽑아서 알림 받기")
-            }
+            // 옆 카드가 더 길어도 버튼은 카드 바닥에 붙는다.
+            Spacer(Modifier.weight(1f))
+            GlassButton("지금 하나 뽑아서 알림 받기", onDrawNow, Modifier.fillMaxWidth())
         }
     }
 }

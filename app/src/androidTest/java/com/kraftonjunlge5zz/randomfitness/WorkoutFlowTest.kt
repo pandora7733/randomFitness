@@ -3,8 +3,10 @@ package com.kraftonjunlge5zz.randomfitness
 import android.Manifest
 import android.app.NotificationManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,16 +34,21 @@ class WorkoutFlowTest {
     private val context = instrumentation.targetContext
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
+    /** 테스트가 끝나면 기기에서 쓰던 설정을 그대로 돌려놓는다. */
+    private val original = ConfigStore(context).load()
+
     @Before
     fun setUp() {
         instrumentation.uiAutomation
             .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
-        reset()
+        use(WorkoutConfig())
     }
 
     @After
-    fun reset() {
-        ConfigStore(context).save(WorkoutConfig())
+    fun tearDown() = use(original)
+
+    private fun use(config: WorkoutConfig) {
+        ConfigStore(context).save(config)
         AlarmScheduler.reschedule(context)
         notifications.cancelAll()
         rule.activityRule.scenario.recreate()
@@ -64,6 +72,21 @@ class WorkoutFlowTest {
         rule.waitUntil(5_000) { notifications.activeNotifications.isNotEmpty() }
         val title = notifications.activeNotifications.single().notification.extras.getString("android.title")
         assertTrue("unexpected exercise: $title", title in exercises)
+    }
+
+    @Test
+    fun scheduleAndExerciseCardsEndAtTheSameHeight() {
+        fun assertSameBottom() {
+            val schedule = rule.onNodeWithTag("언제").getUnclippedBoundsInRoot()
+            val exercise = rule.onNodeWithTag("무슨 운동").getUnclippedBoundsInRoot()
+            assumeTrue("한 줄 배치에서는 비교할 필요가 없다", schedule.top == exercise.top)
+            assertEquals(schedule.bottom, exercise.bottom)
+        }
+        assertSameBottom() // 운동이 없어 왼쪽이 더 길 때
+        rule.onNodeWithText("운동과 횟수").performTextInput("a,b,c,d,e,f,g,h")
+        rule.onNodeWithText("추가").performClick()
+        rule.waitForIdle()
+        assertSameBottom() // 운동이 많아 오른쪽이 더 길 때
     }
 
     @Test
